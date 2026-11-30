@@ -1,12 +1,13 @@
 """
 FastAPI layer over the existing mining code in src/.
-Run from the project root:   uvicorn api.main:app --reload --port 8000
+Run from the project root:   uvicorn backend.main:app --reload --port 8000
 """
 import sys
 from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
+import threading, time
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -167,3 +168,49 @@ def patient(patient_id: str):
             for r in p.itertuples()
         ],
     }
+
+
+# ---- unsupervised model comparison (background job; the UI polls the status route) ------------
+MODELS_CSV = ROOT / "results" / "unsupervised_comparison.csv"
+_job = {"state": "idle", "done": 0, "total": 0, "label": "", "started": None, "elapsed": 0.0, "error": None, "results": None}
+_job_lock = threading.Lock()
+
+
+def _clean(df):
+    return df.astype(object).where(df.notna(), None).to_dict("records")     # NaN -> null for JSON
+
+
+def _models_worker(folds: int):
+    from src import unsupervised_models as um
+
+    def progress(done, total, label):
+        _job.update(done=done, total=total, label=label, elapsed=time.time() - _job["started"])
+
+    try:
+        res = um.run(str(ROOT / "data" / "dataset.csv"), folds=folds, progress=progress)
+        MODELS_CSV.parent.mkdir(exist_ok=True)
+        res.to_csv(MODELS_CSV, index=False)
+        _job.update(state="done", results=_clean(res), selection=um.select_best(res), elapsed=time.time() - _job["started"])
+    except Exception as e:
+        _job.update(state="error", error=str(e))
+
+
+@app.post("/api/models/run")
+def models_run(folds: int = Query(5, ge=2, le=10)):
+    with _job_lock:
+        if _job["state"] == "running":
+            return _job
+        _job.update(state="running", done=0, total=0, label="Starting", started=time.time(), elapsed=0.0, error=None)
+        threading.Thread(target=_models_worker, args=(folds,), daemon=True).start()
+    return _job
+
+
+@app.get("/api/models/status")
+def models_status():
+    out = dict(_job)
+    out["cached"] = False
+    if out["results"] is None and MODELS_CSV.exists():           # show the last saved run on first open
+        from src import unsupervised_models as um
+        saved = pd.read_csv(MODELS_CSV)
+        out.update(results=_clean(saved), selection=um.select_best(saved), cached=True)
+    return out

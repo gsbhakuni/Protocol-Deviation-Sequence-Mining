@@ -3,11 +3,13 @@ import { useDebounced } from "./api.js";
 import Overview from "./views/Overview.jsx";
 import Patterns from "./views/Patterns.jsx";
 import Patients from "./views/Patients.jsx";
+import ModelComparison from "./views/ModelComparison.jsx";
 
 const TABS = [
   ["overview", "Overview"],
   ["patterns", "Pathways"],
   ["patients", "Patient journeys"],
+  ["models", "Model Comparison"],
 ];
 
 export default function App() {
@@ -30,7 +32,7 @@ export default function App() {
             <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{l}</button>
           ))}
         </nav>
-        {tab !== "patients" && (
+        {(tab === "overview" || tab === "patterns") && (
           <label className="support">
             <span>Minimum support <b>{support}</b> patients</span>
             <input type="range" min="50" max="3000" step="10" value={support} onChange={(e) => setSupport(+e.target.value)} />
@@ -41,6 +43,7 @@ export default function App() {
         {tab === "overview" && <Overview minSupport={minSupport} />}
         {tab === "patterns" && <Patterns minSupport={minSupport} />}
         {tab === "patients" && <Patients />}
+        {tab === "models" && <ModelComparison />}
       </main>
     </>
   );

@@ -26,3 +26,9 @@ Vite proxies `/api/*` to port 8000. To point at a deployed API set `VITE_API_URL
 | `GET /api/risk-events?min_support=` | Event risk scores |
 | `GET /api/length-distribution?min_support=` | Pathway length histogram |
 | `GET /api/patients` / `GET /api/patients/{id}` | Patient list and chronological journey |
+
+## Model Comparison tab
+`src/unsupervised_models.py` trains 12 unsupervised models (anomaly detectors, a Markov-chain sequence model, the PrefixSpan
+rule miner and four clusterers) on the first *k* events of each patient and scores them against the deviation flag with
+5-fold cross-validation. Run it directly with `python -m src.unsupervised_models`, or use the **Train all models** button in the UI
+(`POST /api/models/run`, progress via `GET /api/models/status`). Saved results live in `results/unsupervised_comparison.csv`.
